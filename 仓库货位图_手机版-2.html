@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>仓库货位图</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{background:#09090b;color:#e2e8f0;font-family:'Helvetica Neue',Arial,sans-serif;min-height:100vh;overflow-x:hidden;font-size:14px;}
+input,button,textarea{font-family:inherit;-webkit-appearance:none;appearance:none;font-size:15px;}
+::-webkit-scrollbar{display:none;}
+.sticky-top{position:sticky;top:0;z-index:50;background:#09090b;border-bottom:1px solid #111115;padding:14px 16px 10px;}
+.row-scroll{display:flex;gap:7px;overflow-x:auto;padding-bottom:6px;}
+.rack-card{min-width:74px;width:74px;border-radius:10px;border:1.5px solid #1e1e24;background:#111113;cursor:pointer;overflow:hidden;flex-shrink:0;transition:opacity .15s;}
+.rack-card.active{border:2px solid #f97316;background:#1a0e00;}
+.rack-card.matched{border:2px solid #facc15;}
+.rack-card.dimmed{opacity:0.15;}
+.rack-header{padding:6px 8px 4px;border-bottom:1px solid #1e1e24;display:flex;justify-content:space-between;align-items:center;}
+.rack-label{font-size:12px;color:#64748b;font-weight:700;letter-spacing:.5px;}
+.rack-card.active .rack-label{color:#f97316;}
+.level-cell{border-radius:4px;padding:3px 5px;margin-bottom:3px;}
+.level-cell:last-child{margin-bottom:0;}
+.level-name{font-size:8px;margin-bottom:1px;letter-spacing:.3px;}
+.level-preview{font-size:9px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:58px;}
+.floor-card{min-width:74px;width:74px;border-radius:10px;border:1.5px dashed #3b1f6a;background:#0c0a14;cursor:pointer;overflow:hidden;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 6px;min-height:118px;transition:opacity .15s;}
+.floor-card.has-data{border:1.5px solid rgba(109,40,217,.4);background:#110d1f;}
+.floor-card.active{border:2px solid #a855f7;background:#1a0f2a;}
+.aisle{display:flex;align-items:center;gap:8px;padding:8px 0;margin:2px 0;}
+.aisle-line{flex:1;border-top:1px dashed #1e293b;}
+.aisle-label{font-size:10px;color:#334155;letter-spacing:4px;white-space:nowrap;}
+.sheet-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100;display:flex;flex-direction:column;justify-content:flex-end;backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .2s;}
+.sheet-backdrop.open{opacity:1;pointer-events:all;}
+.sheet{background:#111113;border:1px solid #1e1e24;border-radius:20px 20px 0 0;max-height:90vh;overflow-y:auto;transform:translateY(100%);transition:transform .25s cubic-bezier(.32,.72,0,1);padding-bottom:env(safe-area-inset-bottom,20px);}
+.sheet-backdrop.open .sheet{transform:translateY(0);}
+.sheet-handle{display:flex;justify-content:center;padding:12px 0 4px;}
+.sheet-handle-bar{width:36px;height:4px;border-radius:2px;background:#27272a;}
+.sheet-inner{padding:4px 18px 0;}
+.btn{border-radius:12px;padding:14px;font-weight:700;font-size:15px;cursor:pointer;border:none;width:100%;}
+.btn-primary{background:#f97316;color:#000;}
+.btn-danger{background:#1a1a1d;color:#ef4444;border:1px solid #27272a!important;}
+.inp{display:block;width:100%;background:#0d0d0f;border:1px solid #27272a;border-radius:10px;padding:12px 14px;color:#e2e8f0;font-size:15px;margin-bottom:12px;}
+.inp:focus{border-color:#f9731680;}
+.tag{font-size:10px;color:#f97316;background:#1a0e00;border:1px solid rgba(249,115,22,.2);border-radius:4px;padding:2px 8px;}
+.bot-nav{position:fixed;bottom:0;left:0;right:0;background:#09090b;border-top:1px solid #111115;display:flex;gap:8px;padding:10px 16px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:50;}
+.bot-btn{flex:1;background:#18181b;border:1px solid #27272a;color:#94a3b8;border-radius:12px;padding:13px;cursor:pointer;font-size:13px;font-weight:600;}
+</style>
+</head>
+<body>
+
+<div class="sticky-top">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+    <div>
+      <div style="font-size:9px;color:#f97316;letter-spacing:3px;margin-bottom:2px;">WAREHOUSE</div>
+      <div style="font-size:20px;font-weight:700;color:#f8fafc;letter-spacing:-.5px;">仓库货位图</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="bot-btn" style="padding:8px 12px;font-size:12px;" onclick="openSheet('cols')">⚙ 列</button>
+      <button class="bot-btn" style="padding:8px 12px;font-size:12px;" onclick="openSheet('backup')">💾</button>
+    </div>
+  </div>
+  <div style="position:relative;">
+    <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#475569;font-size:14px;">🔍</span>
+    <input id="search" class="inp" style="margin-bottom:0;padding-left:36px;" placeholder="搜索货品..." oninput="onSearch(this.value)"/>
+    <span id="search-clear" onclick="clearSearch()" style="display:none;position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#64748b;font-size:20px;cursor:pointer;">×</span>
+  </div>
+</div>
+
+<div style="padding:12px 14px 0;" id="main-content"></div>
+
+<div style="height:80px;"></div>
+
+<div class="bot-nav">
+  <button class="bot-btn" onclick="openSheet('cols')">⚙ 自定义列</button>
+  <button class="bot-btn" onclick="openSheet('backup')">💾 备份数据</button>
+</div>
+
+<!-- Sheets -->
+<div id="sheet-backdrop" class="sheet-backdrop" onclick="onBackdropClick(event)">
+  <div class="sheet" id="sheet">
+    <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+    <div class="sheet-inner" id="sheet-inner"></div>
+  </div>
+</div>
+
+<script>
+// ── Storage ──
+const COLS_A=7, COLS_B=8;
+const LEVEL_KEYS=["l3","l2","l1"];
+const LEVEL_COLORS={
+  l3:{border:"#3b82f6",bg:"#0f1e35",text:"#60a5fa",label:"第3层"},
+  l2:{border:"#f97316",bg:"#2a1500",text:"#fb923c",label:"第2层"},
+  l1:{border:"#22c55e",bg:"#0a2010",text:"#4ade80",label:"第1层"},
+};
+
+function load(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def;}catch{return def;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
+
+let racks=load("whv_racks",{});
+let floorData=load("whv_floor",{items:"",note:""});
+let columns=load("whv_cols",[{id:"c1",label:"货品名"},{id:"c2",label:"数量"}]);
+let searchStr="";
+let editingPanel=null; // current open sheet id
+let editingData=null;
+
+function emptyRow(){return Object.fromEntries(columns.map(c=>[c.id,""]));}
+function saveRacks(){save("whv_racks",racks);}
+function saveFloor(){save("whv_floor",floorData);}
+function saveCols(){save("whv_cols",columns);}
+
+// ── Render main ──
+function render(){
+  const matched=getMatchedRacks();
+  const matchedFloor=searchStr&&((floorData.items||"").includes(searchStr)||(floorData.note||"").includes(searchStr));
+  const html=`
+    ${statsHtml()}
+    ${legendHtml()}
+    ${aisleHtml("上 过 道")}
+    <div style="margin-bottom:4px;">
+      <div style="font-size:10px;color:#475569;letter-spacing:2px;margin-bottom:6px;padding-left:2px;">A 排（7个货架）</div>
+      <div class="row-scroll">
+        ${floorCardHtml(matchedFloor)}
+        ${Array.from({length:COLS_A},(_,c)=>rackCardHtml(0,c,matched)).join("")}
+      </div>
+    </div>
+    ${aisleHtml("下 过 道")}
+    <div style="margin-bottom:4px;">
+      <div style="font-size:10px;color:#475569;letter-spacing:2px;margin-bottom:6px;padding-left:2px;">B 排（8个货架）</div>
+      <div class="row-scroll">
+        ${Array.from({length:COLS_B},(_,c)=>rackCardHtml(1,c,matched)).join("")}
+      </div>
+    </div>
+    <div style="font-size:11px;color:#1e293b;text-align:center;margin-top:16px;padding-bottom:8px;">← 左右滑动查看全部货架 →</div>
+  `;
+  document.getElementById("main-content").innerHTML=html;
+}
+
+function statsHtml(){
+  const filled=Object.values(racks).reduce((a,r)=>a+LEVEL_KEYS.filter(lk=>(r[lk]?.rows||[]).some(row=>Object.values(row).some(v=>v))).length,0);
+  const total=(COLS_A+COLS_B)*3;
+  const colNames=columns.map(c=>c.label).join(" · ");
+  return`<div style="display:flex;gap:10px;margin-bottom:14px;">
+    <div style="flex:1;background:#111113;border:1px solid #1e1e24;border-radius:10px;padding:10px 12px;">
+      <div style="font-size:9px;color:#475569;letter-spacing:2px;margin-bottom:3px;">已录入</div>
+      <div style="font-size:12px;color:#f97316;font-weight:600;">${filled}/${total} 层</div>
+    </div>
+    <div style="flex:2;background:#111113;border:1px solid #1e1e24;border-radius:10px;padding:10px 12px;overflow:hidden;">
+      <div style="font-size:9px;color:#475569;letter-spacing:2px;margin-bottom:3px;">列字段</div>
+      <div style="font-size:12px;color:#60a5fa;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${colNames}</div>
+    </div>
+  </div>`;
+}
+
+function legendHtml(){
+  return`<div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+    ${LEVEL_KEYS.map(k=>`<div style="display:flex;align-items:center;gap:5px;font-size:11px;"><div style="width:10px;height:8px;border-radius:2px;background:${LEVEL_COLORS[k].border};opacity:.85;"></div><span style="color:${LEVEL_COLORS[k].text};">${LEVEL_COLORS[k].label}</span></div>`).join("")}
+    <div style="display:flex;align-items:center;gap:5px;font-size:11px;"><div style="width:10px;height:8px;border-radius:2px;background:#7c3aed;opacity:.85;"></div><span style="color:#a78bfa;">地面</span></div>
+  </div>`;
+}
+
+function aisleHtml(label){
+  return`<div class="aisle"><div class="aisle-line"></div><span class="aisle-label">${label}</span><div class="aisle-line"></div></div>`;
+}
+
+function floorCardHtml(matched){
+  const has=floorData.items||floorData.note;
+  const isActive=editingPanel==="floor";
+  const dimmed=searchStr&&!matched&&!isActive;
+  let cls="floor-card"+(has?" has-data":"")+(isActive?" active":"");
+  return`<div class="${cls}" style="opacity:${dimmed?0.15:1}" onclick="openFloor()">
+    <div style="font-size:9px;color:#6d28d9;letter-spacing:1px;margin-bottom:5px;">地面</div>
+    <div style="font-size:9px;color:${has?"#c4b5fd":"#2d1f52"};text-align:center;line-height:1.5;word-break:break-all;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;">${has?esc(floorData.items):"点击<br>录入"}</div>
+  </div>`;
+}
+
+function rackCardHtml(rowIdx,colIdx,matched){
+  const id=`${rowIdx}-${colIdx+1}`;
+  const rack=racks[id];
+  const label=String.fromCharCode(65+rowIdx)+(colIdx+1);
+  const isActive=editingPanel===id;
+  const isMatch=matched.includes(id);
+  const dimmed=searchStr&&!isMatch&&!isActive;
+  const hasDot=!!rack;
+  let cls="rack-card"+(isActive?" active":isMatch?" matched":"");
+  const levelsHtml=LEVEL_KEYS.map(lk=>{
+    const c=LEVEL_COLORS[lk];
+    const rows=rack?.[lk]?.rows||[];
+    const has=rows.some(r=>Object.values(r).some(v=>v));
+    const first=has?rows.find(r=>Object.values(r).some(v=>v)):null;
+    const preview=first?Object.values(first).filter(Boolean).join(" "):"空";
+    return`<div class="level-cell" style="background:${has?c.bg:"#0d0d0f"};border:1px solid ${has?c.border+"55":"#1a1a1f"};">
+      <div class="level-name" style="color:${has?c.text:"#27272a"};">${c.label}</div>
+      <div class="level-preview" style="color:${has?c.text+"cc":"#1e293b"};">${esc(preview)}</div>
+    </div>`;
+  }).join("");
+  return`<div class="${cls}" style="opacity:${dimmed?0.15:1}" onclick="openRack(${rowIdx},${colIdx})">
+    <div class="rack-header">
+      <span class="rack-label">${label}</span>
+      ${hasDot?'<span style="font-size:8px;color:#22c55e;">●</span>':""}
+    </div>
+    <div style="padding:5px 5px 6px;">${levelsHtml}</div>
+  </div>`;
+}
+
+function getMatchedRacks(){
+  if(!searchStr)return[];
+  return Object.entries(racks).filter(([,r])=>LEVEL_KEYS.some(lk=>(r[lk]?.rows||[]).some(row=>Object.values(row).some(v=>v.includes(searchStr))))).map(([k])=>k);
+}
+
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+
+// ── Search ──
+function onSearch(v){
+  searchStr=v.trim();
+  document.getElementById("search-clear").style.display=v?"inline":"none";
+  render();
+}
+function clearSearch(){
+  document.getElementById("search").value="";
+  onSearch("");
+}
+
+// ── Sheet ──
+let currentSheet=null;
+function openSheet(id){
+  currentSheet=id;
+  const inner=document.getElementById("sheet-inner");
+  if(id==="cols") inner.innerHTML=colsSheetHtml();
+  else if(id==="backup") inner.innerHTML=backupSheetHtml();
+  document.getElementById("sheet-backdrop").classList.add("open");
+}
+function closeSheet(){
+  document.getElementById("sheet-backdrop").classList.remove("open");
+  editingPanel=null;
+  editingData=null;
+  currentSheet=null;
+  render();
+}
+function onBackdropClick(e){if(e.target===document.getElementById("sheet-backdrop"))closeSheet();}
+
+// ── Floor Edit ──
+function openFloor(){
+  editingPanel="floor";
+  editingData={items:floorData.items||"",note:floorData.note||""};
+  document.getElementById("sheet-inner").innerHTML=floorSheetHtml();
+  document.getElementById("sheet-backdrop").classList.add("open");
+  render();
+}
+function floorSheetHtml(){
+  const d=editingData;
+  const has=floorData.items||floorData.note;
+  return`
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div><div style="font-size:10px;color:#a855f7;letter-spacing:3px;">地面货物</div><div style="font-size:20px;font-weight:700;color:#f8fafc;">地面货物区</div></div>
+    <button onclick="closeSheet()" style="background:#1e1e21;border:1px solid #27272a;color:#64748b;border-radius:10px;width:36px;height:36px;font-size:18px;cursor:pointer;">×</button>
+  </div>
+  <div style="background:#150d25;border:1px solid rgba(109,40,217,.25);border-radius:14px;padding:14px;margin-bottom:14px;">
+    <div style="font-size:11px;color:#a78bfa;letter-spacing:2px;margin-bottom:12px;font-weight:700;">▌ 地面货物</div>
+    <label style="display:block;font-size:11px;color:rgba(109,40,217,.6);letter-spacing:2px;margin-bottom:6px;">货品内容</label>
+    <textarea id="fi-items" class="inp" rows="3" style="resize:vertical;line-height:1.6;" placeholder="例：整箱沙发腿×20、布卷×5" oninput="editingData.items=this.value">${esc(d.items)}</textarea>
+    <label style="display:block;font-size:11px;color:rgba(109,40,217,.6);letter-spacing:2px;margin-bottom:6px;">备注</label>
+    <input id="fi-note" class="inp" placeholder="例：待出货" value="${esc(d.note)}" oninput="editingData.note=this.value"/>
+  </div>
+  <div style="display:flex;gap:8px;margin-bottom:8px;">
+    <button class="btn btn-primary" onclick="saveFloorEdit()">保存</button>
+    ${has?'<button class="btn btn-danger" style="width:auto;padding:14px 18px;" onclick="clearFloor()">清除</button>':""}
+  </div>`;
+}
+function saveFloorEdit(){
+  floorData={items:editingData.items,note:editingData.note};
+  saveFloor();
+  closeSheet();
+}
+function clearFloor(){
+  floorData={items:"",note:""};
+  saveFloor();
+  closeSheet();
+}
+
+// ── Rack Edit ──
+function openRack(rowIdx,colIdx){
+  const id=`${rowIdx}-${colIdx+1}`;
+  editingPanel=id;
+  const existing=racks[id]||{};
+  const buildLevel=(lk)=>{const rows=existing[lk]?.rows;return rows&&rows.length?{rows:JSON.parse(JSON.stringify(rows))}:{rows:[emptyRow()]};};
+  editingData={id,row:rowIdx,col:colIdx,l1:buildLevel("l1"),l2:buildLevel("l2"),l3:buildLevel("l3")};
+  document.getElementById("sheet-inner").innerHTML=rackSheetHtml();
+  document.getElementById("sheet-backdrop").classList.add("open");
+  render();
+}
+function rackSheetHtml(){
+  const d=editingData;
+  const label=String.fromCharCode(65+d.row)+(d.col+1);
+  const levelsHtml=LEVEL_KEYS.map(lk=>{
+    const c=LEVEL_COLORS[lk];
+    const rows=d[lk].rows;
+    const headerCols=columns.map(col=>`<div style="font-size:10px;color:${c.text}70;letter-spacing:1px;">${esc(col.label)}</div>`).join("");
+    const rowsHtml=rows.map((row,ri)=>{
+      const inputs=columns.map(col=>`<input class="inp" style="margin-bottom:0;border-color:${c.border}30;" placeholder="${esc(col.label)}" value="${esc(row[col.id]||"")}" oninput="updateCell('${lk}',${ri},'${col.id}',this.value)"/>`).join("");
+      return`<div style="display:grid;grid-template-columns:repeat(${columns.length},1fr) 40px;gap:6px;margin-bottom:6px;">
+        ${inputs}
+        <button onclick="removeRow('${lk}',${ri})" style="background:none;border:1px solid #27272a;color:#475569;border-radius:8px;cursor:pointer;font-size:16px;min-height:44px;">✕</button>
+      </div>`;
+    }).join("");
+    return`<div style="background:${c.bg};border:1px solid ${c.border}30;border-radius:14px;padding:14px;margin-bottom:12px;">
+      <div style="font-size:11px;color:${c.text};letter-spacing:2px;margin-bottom:10px;font-weight:700;">▌ ${c.label}</div>
+      <div style="display:grid;grid-template-columns:repeat(${columns.length},1fr) 40px;gap:6px;margin-bottom:6px;">${headerCols}<div></div></div>
+      ${rowsHtml}
+      <button onclick="addRow('${lk}')" style="background:none;border:1px dashed ${c.border}40;color:${c.text}80;border-radius:8px;padding:10px;cursor:pointer;font-size:13px;width:100%;margin-top:4px;">+ 添加一行</button>
+    </div>`;
+  }).join("");
+  const hasData=!!racks[d.id];
+  return`
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div><div style="font-size:10px;color:#f97316;letter-spacing:3px;">货架编辑</div><div style="font-size:20px;font-weight:700;color:#f8fafc;">货架 ${label}</div></div>
+    <button onclick="closeSheet()" style="background:#1e1e21;border:1px solid #27272a;color:#64748b;border-radius:10px;width:36px;height:36px;font-size:18px;cursor:pointer;">×</button>
+  </div>
+  ${levelsHtml}
+  <div style="display:flex;gap:8px;margin-bottom:8px;">
+    <button class="btn btn-primary" onclick="saveRackEdit()">保存</button>
+    ${hasData?'<button class="btn btn-danger" style="width:auto;padding:14px 18px;" onclick="clearRack()">清除</button>':""}
+  </div>`;
+}
+function updateCell(lk,ri,colId,val){
+  if(editingData&&editingData[lk]){editingData[lk].rows[ri][colId]=val;}
+}
+function addRow(lk){
+  editingData[lk].rows.push(emptyRow());
+  document.getElementById("sheet-inner").innerHTML=rackSheetHtml();
+}
+function removeRow(lk,ri){
+  editingData[lk].rows.splice(ri,1);
+  if(!editingData[lk].rows.length)editingData[lk].rows.push(emptyRow());
+  document.getElementById("sheet-inner").innerHTML=rackSheetHtml();
+}
+function saveRackEdit(){
+  const d=editingData;
+  const isEmpty=LEVEL_KEYS.every(lk=>d[lk].rows.every(row=>Object.values(row).every(v=>!v)));
+  if(isEmpty)delete racks[d.id];
+  else racks[d.id]={l1:d.l1,l2:d.l2,l3:d.l3};
+  saveRacks();
+  closeSheet();
+}
+function clearRack(){
+  delete racks[editingData.id];
+  saveRacks();
+  closeSheet();
+}
+
+// ── Column Settings ──
+function colsSheetHtml(){
+  const rows=columns.map((col,i)=>`
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+      <div style="font-size:12px;color:#475569;width:22px;text-align:right;flex-shrink:0;">${i+1}</div>
+      <input class="inp" style="flex:1;margin-bottom:0;" value="${esc(col.label)}" oninput="renameCol('${col.id}',this.value)"/>
+      <button onclick="removeCol('${col.id}')" ${columns.length<=1?"disabled":""} style="background:none;border:1px solid #27272a;color:${columns.length<=1?"#27272a":"#ef4444"};border-radius:10px;padding:0 14px;height:46px;cursor:${columns.length<=1?"not-allowed":"pointer"};font-size:16px;">✕</button>
+    </div>`).join("");
+  return`
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div><div style="font-size:10px;color:#f97316;letter-spacing:3px;">SETTINGS</div><div style="font-size:20px;font-weight:700;color:#f8fafc;">自定义列字段</div></div>
+    <button onclick="closeSheet()" style="background:#1e1e21;border:1px solid #27272a;color:#64748b;border-radius:10px;width:36px;height:36px;font-size:18px;cursor:pointer;">×</button>
+  </div>
+  <div style="font-size:12px;color:#475569;margin-bottom:16px;line-height:1.7;">这些列应用到所有货架的每一层录入表格。</div>
+  <div id="cols-list">${rows}</div>
+  <div style="display:flex;gap:8px;margin-bottom:8px;">
+    <input id="new-col-inp" class="inp" style="flex:1;margin-bottom:0;" placeholder="新列名，例：规格 / 颜色" onkeydown="if(event.key==='Enter')addCol()"/>
+    <button onclick="addCol()" style="background:#1d4ed8;color:#fff;border:none;border-radius:10px;padding:12px 16px;cursor:pointer;font-size:14px;font-weight:700;flex-shrink:0;">+添加</button>
+  </div>`;
+}
+function renameCol(id,label){
+  columns=columns.map(c=>c.id===id?{...c,label}:c);
+  saveCols();
+  render();
+}
+function removeCol(id){
+  if(columns.length<=1)return;
+  columns=columns.filter(c=>c.id!==id);
+  for(const rId in racks){for(const lk of LEVEL_KEYS){racks[rId][lk]={rows:(racks[rId][lk]?.rows||[]).map(row=>{const r={...row};delete r[id];return r;})};}}
+  saveCols();saveRacks();
+  document.getElementById("sheet-inner").innerHTML=colsSheetHtml();
+  render();
+}
+function addCol(){
+  const inp=document.getElementById("new-col-inp");
+  const label=(inp.value||"").trim();
+  if(!label)return;
+  const id="c"+Date.now();
+  columns=[...columns,{id,label}];
+  for(const rId in racks){for(const lk of LEVEL_KEYS){racks[rId][lk]={rows:(racks[rId][lk]?.rows||[]).map(row=>({...row,[id]:""}))};}}
+  saveCols();saveRacks();
+  inp.value="";
+  document.getElementById("sheet-inner").innerHTML=colsSheetHtml();
+  render();
+}
+
+// ── Backup ──
+function backupSheetHtml(){
+  return`
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div><div style="font-size:10px;color:#22c55e;letter-spacing:3px;">DATA</div><div style="font-size:20px;font-weight:700;color:#f8fafc;">备份与恢复</div></div>
+    <button onclick="closeSheet()" style="background:#1e1e21;border:1px solid #27272a;color:#64748b;border-radius:10px;width:36px;height:36px;font-size:18px;cursor:pointer;">×</button>
+  </div>
+  <div style="font-size:13px;color:#475569;margin-bottom:20px;line-height:1.8;">数据保存在此浏览器本地。建议定期导出备份，换手机前记得导出，之后可以导入恢复。</div>
+  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:8px;">
+    <button onclick="exportData()" style="background:#14532d;color:#4ade80;border:1px solid #166534;border-radius:14px;padding:16px;font-weight:700;font-size:15px;cursor:pointer;">⬇ 导出 JSON 备份文件</button>
+    <label style="background:#1e1a2e;color:#a78bfa;border:1px solid rgba(109,40,217,.25);border-radius:14px;padding:16px;font-weight:700;font-size:15px;cursor:pointer;text-align:center;display:block;">
+      ⬆ 导入 JSON 恢复数据
+      <input type="file" accept=".json" onchange="importData(event)" style="display:none;"/>
+    </label>
+  </div>`;
+}
+function exportData(){
+  const data={racks,floorData,columns,exportedAt:new Date().toLocaleString("zh")};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="仓库数据_"+new Date().toLocaleDateString("zh").replace(/\//g,"-")+".json";
+  a.click();
+}
+function importData(e){
+  const file=e.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=(ev)=>{
+    try{
+      const d=JSON.parse(ev.target.result);
+      if(d.racks){racks=d.racks;saveRacks();}
+      if(d.floorData){floorData=d.floorData;saveFloor();}
+      if(d.columns){columns=d.columns;saveCols();}
+      alert("导入成功！");
+      closeSheet();
+    }catch{alert("文件格式错误");}
+  };
+  reader.readAsText(file);
+  e.target.value="";
+}
+
+// ── Init ──
+render();
+</script>
+</body>
+</html>
